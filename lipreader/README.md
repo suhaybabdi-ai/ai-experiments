@@ -16,6 +16,7 @@ The reading is done by the [auto_avsr](https://github.com/mpc001/auto_avsr) visu
 
 Things that do not work yet:
 
+- Clips longer than about 23 seconds lose words. Keep them short. (The long-video figure above came from a test script, not the web page.)
 - It makes up words and usually does not know it has.
 - Results vary a lot from person to person.
 - The "are the lips moving?" check is unreliable and can miss everything in dim video.
