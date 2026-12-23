@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lip reader</title>
+<meta name="claude:search" content="A local lip reading tool: choose or drop a short video of one person talking and it reads the words from their mouth, with no sound. It shows each step live, a strip of the mouth crops it read, the words, and a plain warning when nothing is readable. Ink and ice colours with one pink accent; also called silent speech reader or visual speech recognition.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f3f8);--soft:light-dark(#3d5864,#9fbcc7);--card:light-dark(#ffffff,#0c3242);--line:light-dark(#b9d8e3,#1d4a5c);--pink:#ff2e7e;--pinkink:light-dark(#c4004f,#ff6aa3);--head:#06222e;--headink:#e4f3f8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+h1,h2,.words{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--head);color:var(--headink)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 32px}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0;font-weight:600;letter-spacing:-.01em}
+h1 b{color:var(--pink);font-weight:600}
+header p{margin:0;max-width:46ch;color:#9fbcc7}
+main .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:820px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:20px;line-height:1.2;margin:0 0 12px;font-weight:600}
+.card{background:var(--card);border-radius:18px;padding:clamp(16px,2.5vw,28px);box-shadow:0 1px 0 var(--line),0 18px 40px -28px rgba(6,34,46,.45)}
+#drop{display:grid;place-items:center;text-align:center;gap:8px;min-height:230px;border:2px dashed var(--line);border-radius:14px;padding:20px;cursor:pointer;transition:border-color .15s,background .15s}
+#drop:hover,#drop:focus-within,#drop.over{border-color:var(--pink);background:light-dark(#fff3f8,#11394a)}
+#drop video{width:100%;max-height:320px;border-radius:10px;background:#000}
+#drop .big{font-size:20px;font-weight:600}
+#drop .small,.note{color:var(--soft);font-size:14px}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+.clips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--pink)}
+button:focus-visible,#drop:focus-within{outline:3px solid var(--pink);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.steps{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:4px}
+.steps li{display:flex;gap:12px;align-items:center;padding:8px 0;color:var(--soft)}
+.steps li::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1}
+.steps li.now{color:var(--ink);font-weight:600}
+.steps li.now::before{border-color:var(--pink);border-top-color:transparent;animation:spin .8s linear infinite}
+.steps li.done{color:var(--ink)}
+.steps li.done::before{content:"\2713";background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.steps li.bad::before{background:var(--pink);border-color:var(--pink)}
+.steps small{margin-left:auto;color:var(--soft);font-weight:400}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.steps li.now::before{animation:none;background:var(--pink)}*{transition:none!important}}
+#strip{display:block;width:100%;max-width:480px;aspect-ratio:2/1;border-radius:12px;margin:0 0 14px;background:#000}
+#strip[hidden]{display:none}
+.words{font-size:clamp(26px,3.6vw,38px);line-height:1.15;font-weight:600;margin:6px 0 10px;overflow-wrap:anywhere}
+.words.quiet{color:var(--soft)}
+.doubt{text-decoration:underline dotted var(--pink) 3px;text-underline-offset:.18em;color:var(--soft)}
+.doubt::after{content:"?";color:var(--pinkink);font-size:.7em;vertical-align:.25em;margin-left:.08em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.verdict{display:inline-block;font-size:14px;font-weight:600;padding:4px 12px;border-radius:14px;background:var(--pink);color:#fff}
+.verdict.ok{background:var(--ink);color:var(--bg)}
+.verdict.unsure{background:transparent;color:var(--pinkink);border:2px solid var(--pink);padding:2px 11px}
+.warn{margin:10px 0 0;padding-left:20px;color:var(--pinkink);font-size:15px}
+.limits{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+details{margin-top:10px;font-size:15px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+@media(max-width:480px){.seats{grid-template-columns:minmax(0,1fr)}}
+.seat{border:1.5px dashed var(--line);border-radius:14px;padding:14px;color:var(--soft);font-size:14px}
+.seat b{display:block;color:var(--ink);opacity:.6;font-size:16px}
+.err{color:var(--pinkink);font-weight:600}
+footer{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Lip <b>reader</b></h1>
+  <p>Reads the words from a face on video, with no sound. It runs on this computer: your clip is not uploaded anywhere and is deleted after reading.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <section class="card" aria-labelledby="pick">
+    <h2 id="pick">Choose a clip</h2>
+    <label id="drop">
+      <input id="file" type="file" accept="video/*">
+      <span id="dropbody"><span class="big">Drop a video here, or tap to choose</span><br><span class="small">One person facing the camera, speaking for 5 seconds or more. Up to 30 seconds and 60 MB</span></span>
+    </label>
+    <p class="note" style="margin:18px 0 0">Or try a practice clip:</p>
+    <div class="clips" id="clips"><span class="note">Loading practice clips…</span></div>
+  </section>
+
+  <section class="card" aria-labelledby="out" aria-live="polite">
+    <h2 id="out">Reading</h2>
+    <ol class="steps" id="steps"></ol>
+    <canvas id="strip" width="384" height="192" role="img" aria-label="Mouth crops the reader looked at, eight moments from the clip" hidden></canvas>
+    <div id="result"></div>
+    <p class="limits">Estimate. Tested on 9 clips of 3 people speaking clearly to camera; it can invent words.<br>On practice clips, about 1 in 5 words shown were wrong.</p>
+    <div class="seats" aria-label="Pilot seats not built">
+      <div class="seat"><b>Claude seat</b>Not built</div>
+      <div class="seat"><b>ChatGPT seat</b>Not built</div>
+    </div>
+  </section>
+</div></main>
+
+<footer class="band" style="padding-top:0"><div class="wrap">Reading model: auto_avsr (Imperial College London), used for private testing only. Face finder: MediaPipe.</div></footer>
+
+<script>
+{
+const STEPS = [["finding face", "Find the face"], ["cropping", "Cut out the mouth"], ["loading model", "Load the reader"], ["reading", "Read the lips"]];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current = "", last = "", busy = false, started = 0, timer = null, pressed = null, shown = null, drawn = "";
+const REASONS = {"Low model score": "The reader is very unsure of its own words", "Too little movement": "The mouth hardly moves"};
+const plainReason = r => (r || "").split(". ").filter(Boolean).map((x, i) => { const t = REASONS[x] || x; return i ? t[0].toLowerCase() + t.slice(1) : t; }).join(", and ") + ".";
+
+function drawSteps(state, error) {
+  const at = STEPS.findIndex(s => s[0] === state);
+  const finished = state === "done";
+  $("steps").innerHTML = STEPS.map(([key, label], i) => {
+    let cls = "";
+    if (finished || (at >= 0 && i < at)) cls = "done";
+    else if (i === at) cls = error ? "bad" : "now";
+    const tail = i === at && !finished && !error && started ? `<small>${Math.round((Date.now() - started) / 1000)} s</small>` : "";
+    return `<li class="${cls}">${label}${tail}</li>`;
+  }).join("");
+}
+
+function idle() {
+  drawSteps("");
+  $("result").innerHTML = `<p class="note">Choose a clip and the words appear here. Times vary: about 3 to 5 seconds for a 5-second clip, and one 18-second clip took 16. The first read also loads the reader, which adds about 8 seconds.</p>`;
+}
+
+function show(job) {
+  if (STEPS.some(x => x[0] === job.state)) last = job.state;
+  if (job.state === "error") {
+    drawSteps(job.unstarted ? "" : (job.step || last || "finding face"), !job.unstarted);
+    $("out").textContent = `Could not read ${current}`;
+  } else {
+    drawSteps(job.state, false);
+    if (job.state === "done") $("out").textContent = current[0].toUpperCase() + current.slice(1);
+  }
+  if (job.preview && job.preview.startsWith("data:image/png;base64,") && job.preview !== drawn) {
+    drawn = job.preview;
+    const img = new Image();
+    img.onload = () => {
+      const c = $("strip"), g = c.getContext("2d"), n = Math.max(1, Math.round(img.width / img.height));
+      g.clearRect(0, 0, c.width, c.height);
+      for (let i = 0; i < Math.min(n, 8); i++) g.drawImage(img, i * img.height, 0, img.height, img.height, (i % 4) * 96, Math.floor(i / 4) * 96, 96, 96);
+      c.hidden = false;
+    };
+    img.src = job.preview;
+  }
+  if (job.state === "error") {
+    $("result").innerHTML = `<p class="err">Could not read this clip.</p><p>${esc(job.error || "Something went wrong.")}</p>`;
+    return;
+  }
+  if (job.state !== "done") { $("result").innerHTML = ""; return; }
+  const warn = (job.warnings || []).length ? `<ul class="warn">${job.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : "";
+  const took = job.seconds ? ` in ${esc(job.seconds)} s` : "";
+  if (job.readable === false) {
+    $("result").innerHTML = `<span class="verdict">Probably nothing readable</span>
+      <p class="words quiet">No words shown</p>
+      <p>${esc(job.reason ? plainReason(job.reason) : "The mouth hardly moves, or the reader is very unsure.")} This check is a rough rule, not proven.</p>${warn}
+      ${job.guess_hidden ? `<p>The reader found very little lip movement as well, so its guess is not shown.</p>` : ""}${job.text ? `<details><summary>Show the reader's guess anyway (likely invented)</summary><p>${esc(job.text.toLowerCase())}</p></details>` : ""}`;
+    return;
+  }
+  const words = (job.words || []).length ? job.words.map(x => x.unsure ? `<span class="doubt">${esc(x.w.toLowerCase())}<span class="sr"> (not sure)</span></span>` : esc(x.w.toLowerCase())).join(" ") : esc((job.text || "").toLowerCase());
+  const doubts = (job.words || []).filter(x => x.unsure).length;
+  const key = !(job.words || []).length ? `<p class="note">No word by word check for this reading. Any word can be wrong.</p>` : `<p class="note">${doubts ? "A dotted line and ? mark words the reader doubts. " : "The reader did not doubt any word. "}Unmarked words can still be wrong. On clips it was not tuned on, the marks caught 62 of 119 wrong words and also marked 29 of 414 right ones.</p>`;
+  $("result").innerHTML = (job.verdict === "unsure"
+    ? `<span class="verdict unsure">I am not sure</span><p class="words">${words || "…"}</p><p>Treat this as a rough guess. On clips it was not tuned on, readings like this got 83 of 252 words wrong.</p>`
+    : `<span class="verdict ok">Read${took}</span><p class="words">${words || "…"}</p>`) + key + warn;
+}
+
+async function call(url, opts) {
+  const r = await fetch(url, opts);
+  let body = {};
+  try { body = await r.json(); } catch { }
+  const plain = {403: "That clip is kept for testing and cannot be read here.", 409: "Another clip is being read. Wait for it to finish.", 413: "The file is larger than 60 MB."};
+  if (!r.ok) throw new Error(plain[r.status] || body.error || `The reader answered ${r.status}.`);
+  return body;
+}
+
+function lock(on) {
+  busy = on;
+  document.querySelectorAll("#clips button").forEach(b => b.disabled = on);
+  $("file").disabled = on;
+}
+
+async function run(opts, label) {
+  if (busy) return;
+  lock(true);
+  $("strip").hidden = true; drawn = "";
+  started = Date.now();
+  current = label;
+  $("out").textContent = `Reading ${label}`;
+  if (matchMedia("(max-width: 820px)").matches) $("out").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
+  last = "";
+  show({state: "finding face"});
+  let job;
+  try {
+    job = (await call("api/run", opts)).job;
+    while (true) {
+      const state = await call(`api/job/${encodeURIComponent(job)}`);
+      show(state);
+      if (state.state === "done" || state.state === "error") break;
+      await new Promise(r => timer = setTimeout(r, 500));
+    }
+  } catch (e) {
+    show({state: "error", error: e.message, unstarted: !job});
+  } finally {
+    lock(false);
+  }
+}
+
+function pickClip(id, button) {
+  if (busy) return;
+  if (pressed) pressed.setAttribute("aria-pressed", "false");
+  if (shown) { URL.revokeObjectURL(shown); shown = null; }
+  pressed = button; button.setAttribute("aria-pressed", "true");
+  $("dropbody").innerHTML = `<span class="big">Practice clip ${esc(id)}</span><br><span class="small">Or drop your own video here</span>`;
+  run({method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({clip: id})}, `practice clip ${id}`);
+}
+
+function pickFile(file) {
+  if (!file || busy) return;
+  if (pressed) { pressed.setAttribute("aria-pressed", "false"); pressed = null; }
+  $("strip").hidden = true; drawn = "";
+  if (shown) { URL.revokeObjectURL(shown); shown = null; }
+  if (file.size > 60 * 1024 * 1024) { current = file.name; $("dropbody").innerHTML = `<span class="big">${esc(file.name)} is too large</span><br><span class="small">Up to 60 MB. Choose another clip</span>`; show({state: "error", error: "The file is larger than 60 MB.", unstarted: true}); return; }
+  const url = shown = URL.createObjectURL(file);
+  $("dropbody").innerHTML = `<video src="${url}" muted controls playsinline></video><br><span class="small">${esc(file.name)}</span>`;
+  run({method: "POST", headers: {"X-Filename": encodeURIComponent(file.name), "Content-Type": "application/octet-stream"}, body: file}, file.name);
+}
+
+$("file").addEventListener("change", e => { pickFile(e.target.files[0]); e.target.value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => pickFile(e.dataTransfer.files[0]));
+
+idle();
+call("api/clips").then(list => {
+  $("clips").innerHTML = list.length ? list.map(c => `<button type="button" id="clip-${esc(c.id)}" data-id="${esc(c.id)}" aria-pressed="false">${esc(c.id)}${c.seconds ? ` · ${esc(c.seconds)} s` : ""}</button>`).join("") : `<span class="note">No practice clips found.</span>`;
+  document.querySelectorAll("#clips button").forEach(b => b.addEventListener("click", () => pickClip(b.dataset.id, b)));
+}).catch(() => {
+  $("clips").innerHTML = `<span class="err">The reader is not running. Start it with run_server, then reload this page.</span>`;
+});
+}
+</script>
+</body>
+</html>
